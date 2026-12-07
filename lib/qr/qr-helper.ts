@@ -1,28 +1,13 @@
 import QRCode from "qrcode";
+import { getAppBaseUrl } from "@/lib/email/mailer";
 
-export function getPublicMemberAccessUrl(): string {
-  // Configured public application URL (never hardcoded localhost in production)
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.NEXTAUTH_URL || "http://localhost:3000");
-
+export function getPublicMemberAccessUrl(requestOrigin?: string): string {
+  const baseUrl = getAppBaseUrl(requestOrigin);
   return `${baseUrl.replace(/\/$/, "")}/member-access`;
 }
 
-export function getPublicMemberFormUrl(): string {
-  // Configured public application URL (never hardcoded localhost in production)
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.NEXTAUTH_URL || "http://localhost:3000");
-
+export function getPublicMemberFormUrl(requestOrigin?: string): string {
+  const baseUrl = getAppBaseUrl(requestOrigin);
   return `${baseUrl.replace(/\/$/, "")}/member-form`;
 }
 

@@ -9,6 +9,20 @@ import { logAuditEvent } from "@/lib/audit/logger";
 import { triggerBackgroundSync } from "@/lib/google-sheets/sync";
 import { sendFamilyRegistrationEmail, sendFamilyIdCardsEmail } from "@/lib/email/mailer";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+
+function resolveRequestOrigin(): string | undefined {
+  try {
+    const hdrs = headers();
+    const host = hdrs.get("x-forwarded-host") || hdrs.get("host");
+    if (!host) return undefined;
+    const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+    const proto = hdrs.get("x-forwarded-proto") || (isLocal ? "http" : "https");
+    return `${proto}://${host}`;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface CreateFamilyResult {
   success: boolean;
@@ -354,6 +368,7 @@ export async function createFamilyAction(
           sanghName: sangh.name,
           membersList,
           phone: data.mobile || data.headWhatsappNumber || undefined,
+          baseUrlOverride: resolveRequestOrigin(),
         });
         if (!emailDispatchResult.success) {
           console.error("[EMAIL_DISPATCH_WARNING] Registration email was not dispatched:", emailDispatchResult.error);

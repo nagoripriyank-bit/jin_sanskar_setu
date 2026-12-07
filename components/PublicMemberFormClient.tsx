@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react";
 import Logo from "@/components/Logo";
 import {
-  requestMemberAccessAction,
+  requestMemberOtpAction,
+  verifyMemberOtpAction,
   checkMemberAccessStatusAction,
   getApprovedFamilyDataAction,
   saveFamilyMemberInterestsAction,
@@ -38,7 +39,7 @@ interface FamilyData {
   members: MemberItem[];
 }
 
-type FormState = "INPUT" | "PENDING" | "APPROVED" | "REJECTED" | "SUCCESS";
+type FormState = "INPUT" | "OTP" | "PENDING" | "APPROVED" | "REJECTED" | "SUCCESS";
 
 // Multi-language dictionary (English & Hindi)
 const translations = {
@@ -46,20 +47,31 @@ const translations = {
     portalTitle: "Jin Sanskar Setu",
     portalSubtitle: "Official Community Census & Member Interests Portal",
     verifyTitle: "Family Verification Portal",
-    verifyDesc: "Enter your registered mobile number to access your family survey",
+    verifyDesc: "Enter your registered mobile number to receive a 1-minute OTP on your registered email",
     registeredMobile: "Registered Mobile Number",
     mobileHindiTag: "(पंजीकृत मोबाइल नंबर)",
-    mobileHelp: "The primary number provided during family census registration.",
+    mobileHelp: "A 6-digit verification OTP will be sent to the email address registered with this number.",
     mobilePlaceholder: "Enter 10-digit mobile number",
-    secureNote: "Strictly secure. Requests require volunteer approval.",
-    proceedBtn: "Proceed to Verify Family",
-    checkingRecord: "Checking Record...",
+    secureNote: "Strictly secure. OTP is sent to your registered email & valid for 1 minute only.",
+    proceedBtn: "Send OTP to Registered Email",
+    checkingRecord: "Sending OTP to Email...",
+    otpTitle: "Enter Email Verification OTP",
+    otpSubtitle: "अपनी पंजीकृत ईमेल पर प्राप्त 6 अंकों का OTP दर्ज करें",
+    otpSentTo: "A unique 6-digit OTP has been sent to:",
+    otpValidityLabel: "Time Remaining:",
+    otpExpiredMsg: "OTP has expired (valid for 1 minute only). Please click Resend OTP.",
+    otpPlaceholder: "Enter 6-digit OTP",
+    verifyOtpBtn: "Verify OTP & Open Form",
+    verifyingOtpBtn: "Verifying OTP...",
+    resendOtpBtn: "Resend New OTP",
+    resendingOtpBtn: "Sending New OTP...",
+    changeNumberBtn: "Change Mobile Number",
     waitingTitle: "Waiting for Volunteer Validation",
     waitingSubtitle: "स्वयंसेवक द्वारा सत्यापन की प्रतीक्षा",
     registeredMobileLabel: "Registered Mobile:",
     verificationStatus: "Verification Status:",
     awaitingApproval: "Awaiting Approval",
-    waitingNote: "A notification has been sent to the Sangh Volunteer Dashboard. As soon as the volunteer validates and approves your request, this page will automatically proceed to show your family members and interests form. No OTP is required!",
+    waitingNote: "A notification has been sent to the Sangh Volunteer Dashboard. As soon as the volunteer validates and approves your request, this page will automatically proceed to show your family members and interests form.",
     cancelBtn: "Cancel / Change Number",
     unsuccessfulTitle: "Verification Unsuccessful",
     tryAgainBtn: "Try Again With Another Number",
@@ -95,20 +107,31 @@ const translations = {
     portalTitle: "जिन संस्कार सेतु",
     portalSubtitle: "अधिकृत समाज जनगणना एवं परिवार सेवा रुचि पोर्टल",
     verifyTitle: "परिवार सत्यापन पोर्टल",
-    verifyDesc: "अपने परिवार का सर्वेक्षण देखने के लिए पंजीकृत मोबाइल नंबर दर्ज करें",
+    verifyDesc: "अपनी पंजीकृत ईमेल पर 1-मिनट का OTP प्राप्त करने हेतु पंजीकृत मोबाइल नंबर दर्ज करें",
     registeredMobile: "पंजीकृत मोबाइल नंबर",
     mobileHindiTag: "",
-    mobileHelp: "परिवार जनगणना पंजीकरण के समय दिया गया मुख्य मोबाइल नंबर।",
+    mobileHelp: "इस नंबर से जुड़ी पंजीकृत ईमेल आईडी पर 6 अंकों का सत्यापन OTP भेजा जाएगा।",
     mobilePlaceholder: "10 अंकों का मोबाइल नंबर दर्ज करें",
-    secureNote: "पूर्णतः सुरक्षित। अनुरोध स्वयंसेवक अनुमोदन के बाद खुलता है।",
-    proceedBtn: "परिवार सत्यापन के लिए आगे बढ़ें",
-    checkingRecord: "रिकॉर्ड जांचा जा रहा है...",
+    secureNote: "पूर्णतः सुरक्षित। OTP आपकी पंजीकृत ईमेल पर भेजा जाएगा और केवल 1 मिनट के लिए मान्य रहेगा।",
+    proceedBtn: "पंजीकृत ईमेल पर OTP भेजें",
+    checkingRecord: "ईमेल पर OTP भेजा जा रहा है...",
+    otpTitle: "ईमेल OTP सत्यापन",
+    otpSubtitle: "अपनी पंजीकृत ईमेल इनबॉक्स की जांच करें",
+    otpSentTo: "6 अंकों का अद्वितीय OTP इस ईमेल पर भेजा गया है:",
+    otpValidityLabel: "शेष समय:",
+    otpExpiredMsg: "OTP की समय सीमा समाप्त (केवल 1 मिनट मान्य)। कृपया नया OTP भेजें।",
+    otpPlaceholder: "6 अंकों का OTP दर्ज करें",
+    verifyOtpBtn: "OTP सत्यापित करें व फॉर्म खोलें",
+    verifyingOtpBtn: "OTP जांचा जा रहा है...",
+    resendOtpBtn: "नया OTP भेजें",
+    resendingOtpBtn: "नया OTP भेजा जा रहा है...",
+    changeNumberBtn: "मोबाइल नंबर बदलें",
     waitingTitle: "स्वयंसेवक द्वारा सत्यापन की प्रतीक्षा",
     waitingSubtitle: "सत्यापन प्रक्रियाधीन है",
     registeredMobileLabel: "पंजीकृत मोबाइल:",
     verificationStatus: "सत्यापन स्थिति:",
     awaitingApproval: "अनुमोदन की प्रतीक्षा",
-    waitingNote: "संघ स्वयंसेवक डैशबोर्ड पर सूचना भेज दी गई है। जैसे ही स्वयंसेवक आपके अनुरोध को सत्यापित करेंगे, यह पेज स्वतः आपके परिवार के सदस्यों की सूची और रुचि फॉर्म पर आगे बढ़ जाएगा। किसी OTP की आवश्यकता नहीं है!",
+    waitingNote: "संघ स्वयंसेवक डैशबोर्ड पर सूचना भेज दी गई है। जैसे ही स्वयंसेवक आपके अनुरोध को सत्यापित करेंगे, यह पेज स्वतः आपके परिवार के सदस्यों की सूची और रुचि फॉर्म पर आगे बढ़ जाएगा।",
     cancelBtn: "रद्द करें / नंबर बदलें",
     unsuccessfulTitle: "सत्यापन असफल रहा",
     tryAgainBtn: "अन्य नंबर से पुनः प्रयास करें",
@@ -156,6 +179,13 @@ export default function PublicMemberFormClient() {
   const [rejectionReason, setRejectionReason] = useState<string>("");
   const [statusMessage, setStatusMessage] = useState<string>("");
 
+  // Email OTP Verification State (Strictly 1-minute validity)
+  const [otpSessionToken, setOtpSessionToken] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(0);
+  const [resendingOtp, setResendingOtp] = useState(false);
+
   // Map of memberId -> Array of selected interest keys
   const [selectedInterests, setSelectedInterests] = useState<Record<string, string[]>>({});
   const [savingInterests, setSavingInterests] = useState(false);
@@ -201,7 +231,7 @@ export default function PublicMemberFormClient() {
     localStorage.setItem("jss_portal_lang", newLang);
   };
 
-  // Poll for volunteer validation while PENDING
+  // Poll for volunteer validation while PENDING (legacy fallback)
   useEffect(() => {
     if (formState !== "PENDING" || !requestToken) return;
 
@@ -211,6 +241,17 @@ export default function PublicMemberFormClient() {
 
     return () => clearInterval(interval);
   }, [formState, requestToken]);
+
+  // 1-Minute (60-second) Live Countdown Timer for Email OTP
+  useEffect(() => {
+    if (formState !== "OTP" || otpSecondsLeft <= 0) return;
+
+    const timer = setInterval(() => {
+      setOtpSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [formState, otpSecondsLeft]);
 
   const loadFamilyProfile = async (grant: string) => {
     setLoading(true);
@@ -269,7 +310,7 @@ export default function PublicMemberFormClient() {
     }
   };
 
-  // Step 1: Submit Mobile Number
+  // Step 1: Submit Registered Mobile Number -> Send Unique 1-Minute OTP to Registered Email
   const handleSubmitMobile = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -283,20 +324,94 @@ export default function PublicMemberFormClient() {
     setLoading(true);
 
     try {
-      const res = await requestMemberAccessAction(cleanMobile);
+      const res = await requestMemberOtpAction(cleanMobile);
 
-      if (res.success && res.requestToken) {
-        setRequestToken(res.requestToken);
-        localStorage.setItem("jss_member_request_token", res.requestToken);
-        setFormState("PENDING");
-        setStatusMessage(res.message);
+      if (res.success && res.sessionToken) {
+        setOtpSessionToken(res.sessionToken);
+        setMaskedEmail(res.maskedEmail || "");
+        setOtpCode("");
+        setOtpSecondsLeft(res.expiresInSeconds || 60);
+        setFormState("OTP");
       } else {
-        setErrorMsg((res as any).error || res.message || "Could not process request. Please check the number.");
+        setErrorMsg(res.error || "Could not send OTP to your registered email. Please check the number.");
       }
     } catch (err: any) {
       setErrorMsg(err?.message || "Network error. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Step 2: Verify 6-Digit Email OTP (Valid for 1 minute)
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!otpSessionToken) {
+      setFormState("INPUT");
+      setErrorMsg("Verification session missing. Please enter your mobile number again.");
+      return;
+    }
+
+    if (otpSecondsLeft <= 0) {
+      setErrorMsg(t.otpExpiredMsg);
+      return;
+    }
+
+    const cleanOtp = otpCode.replace(/[^0-9]/g, "");
+    if (cleanOtp.length !== 6) {
+      setErrorMsg(lang === "hi" ? "कृपया 6 अंकों का OTP दर्ज करें।" : "Please enter the 6-digit OTP sent to your email.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await verifyMemberOtpAction(otpSessionToken, cleanOtp);
+      if (res.success && res.sessionToken && res.familyData) {
+        const fam = res.familyData as FamilyData;
+        setGrantToken(res.sessionToken);
+        localStorage.setItem("jss_member_grant_token", res.sessionToken);
+        localStorage.removeItem("jss_member_request_token");
+        setFamilyData(fam);
+
+        const initialMap: Record<string, string[]> = {};
+        fam.members.forEach((m) => {
+          initialMap[m.id] = m.interests || [];
+        });
+        setSelectedInterests(initialMap);
+        setActiveMemberIndex(0);
+        setFormState("APPROVED");
+      } else {
+        setErrorMsg(res.error || "Invalid or expired OTP. Please try again.");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Verification failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Resend a brand-new unique 1-minute OTP to Email
+  const handleResendOtp = async () => {
+    const cleanMobile = mobile.replace(/[^0-9]/g, "");
+    if (cleanMobile.length < 10) return;
+
+    setResendingOtp(true);
+    setErrorMsg(null);
+    try {
+      const res = await requestMemberOtpAction(cleanMobile);
+      if (res.success && res.sessionToken) {
+        setOtpSessionToken(res.sessionToken);
+        setMaskedEmail(res.maskedEmail || maskedEmail);
+        setOtpCode("");
+        setOtpSecondsLeft(res.expiresInSeconds || 60);
+      } else {
+        setErrorMsg(res.error || "Failed to resend OTP. Please try again.");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Network error while resending OTP.");
+    } finally {
+      setResendingOtp(false);
     }
   };
 
@@ -363,6 +478,10 @@ export default function PublicMemberFormClient() {
     localStorage.removeItem("jss_member_grant_token");
     setRequestToken(null);
     setGrantToken(null);
+    setOtpSessionToken(null);
+    setOtpCode("");
+    setMaskedEmail("");
+    setOtpSecondsLeft(0);
     setFamilyData(null);
     setMobile("");
     setErrorMsg(null);
@@ -508,6 +627,134 @@ export default function PublicMemberFormClient() {
                   ></button>
                 </div>
               )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          STATE 1.5: EMAIL OTP VERIFICATION (1-MINUTE VALIDITY)
+          ===================================================================== */}
+      {formState === "OTP" && (
+        <div className="card shadow-sm border-0 rounded-4 overflow-hidden">
+          <div className="card-header bg-success text-white py-3 px-4 text-center">
+            <h3 className="h5 fw-bold mb-1">
+              <i className="bi bi-envelope-check-fill me-2"></i>
+              {t.otpTitle}
+            </h3>
+            <p className="small mb-0 text-white-50">{t.otpSubtitle}</p>
+          </div>
+
+          <div className="card-body p-4 p-md-5">
+            <form onSubmit={handleVerifyOtp} className="max-w-md mx-auto text-center">
+              <div className="alert alert-light border border-success-subtle rounded-3 py-2 px-3 mb-3">
+                <div className="small text-muted">{t.otpSentTo}</div>
+                <strong className="font-monospace text-success fs-6">{maskedEmail || "Registered Email"}</strong>
+              </div>
+
+              {/* 1-Minute Countdown Timer */}
+              <div className="mb-4">
+                <span
+                  className={`badge px-3 py-2 fs-6 font-monospace ${
+                    otpSecondsLeft > 15
+                      ? "bg-success-subtle text-success border border-success-subtle"
+                      : otpSecondsLeft > 0
+                      ? "bg-warning-subtle text-warning-emphasis border border-warning"
+                      : "bg-danger-subtle text-danger border border-danger"
+                  }`}
+                >
+                  <i className="bi bi-stopwatch-fill me-2"></i>
+                  {otpSecondsLeft > 0
+                    ? `${t.otpValidityLabel} 00:${String(otpSecondsLeft).padStart(2, "0")}`
+                    : "00:00 — Expired"}
+                </span>
+              </div>
+
+              <div className="mb-4">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  className="form-control form-control-lg text-center font-monospace fw-bold fs-2 tracking-widest border-primary"
+                  style={{ letterSpacing: "0.4em" }}
+                  placeholder="------"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                  disabled={otpSecondsLeft <= 0 || loading}
+                  autoFocus
+                />
+                {otpSecondsLeft <= 0 && (
+                  <div className="text-danger small fw-semibold mt-2">
+                    <i className="bi bi-exclamation-circle me-1"></i>
+                    {t.otpExpiredMsg}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || otpSecondsLeft <= 0 || otpCode.length !== 6}
+                className="btn btn-success btn-lg w-100 py-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 mb-3"
+              >
+                {loading ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm" role="status"></span>
+                    <span>{t.verifyingOtpBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-shield-check fs-5"></i>
+                    <span>{t.verifyOtpBtn}</span>
+                  </>
+                )}
+              </button>
+
+              {errorMsg && (
+                <div
+                  className="alert alert-danger py-2 px-3 mb-3 d-flex align-items-center justify-content-between gap-2 shadow-xs text-start"
+                  role="alert"
+                >
+                  <div className="d-flex align-items-center gap-2">
+                    <i className="bi bi-exclamation-triangle-fill text-danger fs-5 flex-shrink-0"></i>
+                    <span className="small fw-semibold">{errorMsg}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close btn-sm flex-shrink-0"
+                    onClick={() => setErrorMsg(null)}
+                  ></button>
+                </div>
+              )}
+
+              <div className="d-flex justify-content-between align-items-center pt-3 border-top">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormState("INPUT");
+                    setOtpCode("");
+                    setErrorMsg(null);
+                  }}
+                  className="btn btn-link btn-sm text-muted text-decoration-none p-0"
+                >
+                  <i className="bi bi-arrow-left me-1"></i>
+                  {t.changeNumberBtn}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resendingOtp || otpSecondsLeft > 45}
+                  className="btn btn-outline-primary btn-sm px-3"
+                >
+                  <i className="bi bi-arrow-clockwise me-1"></i>
+                  {resendingOtp
+                    ? t.resendingOtpBtn
+                    : otpSecondsLeft > 45
+                    ? `${t.resendOtpBtn} (${otpSecondsLeft - 45}s)`
+                    : t.resendOtpBtn}
+                </button>
+              </div>
             </form>
           </div>
         </div>

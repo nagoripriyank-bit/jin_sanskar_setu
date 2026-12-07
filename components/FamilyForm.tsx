@@ -1228,22 +1228,11 @@ export default function FamilyForm({ sanghs, userSanghId, userUsername }: Family
             SECTION 2: HOUSEHOLD MEMBERS DETAILS (RENDERED ON STEP 1)
             ===================================================================== */}
         <div className="step-container mt-4">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <div>
-              <h4 className="fw-bold text-dark mb-0">भाग 2: परिवार के अन्य सदस्य (Section 2: Household Members)</h4>
-              <p className="text-muted small mb-0">
-                घर के सभी अन्य सदस्यों (पत्नी, पुत्र, पुत्रवधू, बच्चे आदि) का विवरण यहाँ जोड़ें।
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addMember}
-              className="btn btn-jain-outline btn-sm d-flex align-items-center gap-1 shadow-sm"
-              id="add-member-btn"
-            >
-              <i className="bi bi-person-plus"></i>
-              <span>Add Member</span>
-            </button>
+          <div className="mb-3">
+            <h4 className="fw-bold text-dark mb-0">भाग 2: परिवार के अन्य सदस्य (Section 2: Household Members)</h4>
+            <p className="text-muted small mb-0">
+              घर के सभी अन्य सदस्यों (पत्नी, पुत्र, पुत्रवधू, बच्चे आदि) का विवरण यहाँ जोड़ें।
+            </p>
           </div>
 
           {/* Household Guidelines Notice */}
@@ -1314,7 +1303,8 @@ export default function FamilyForm({ sanghs, userSanghId, userUsername }: Family
               <button
                 type="button"
                 onClick={addMember}
-                className="btn btn-jain-primary btn-sm px-4"
+                className="btn btn-jain-primary btn-sm px-4 shadow-sm"
+                id="add-member-btn"
               >
                 <i className="bi bi-plus-lg me-1"></i> Add First Family Member
               </button>
@@ -2036,7 +2026,8 @@ export default function FamilyForm({ sanghs, userSanghId, userUsername }: Family
               <button
                 type="button"
                 onClick={addMember}
-                className="btn btn-outline-secondary btn-sm align-self-start"
+                className="btn btn-jain-primary btn-sm px-4 shadow-sm align-self-start"
+                id="add-member-btn"
               >
                 <i className="bi bi-plus-lg me-1"></i> Add Another Member
               </button>

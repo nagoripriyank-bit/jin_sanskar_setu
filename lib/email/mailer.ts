@@ -13,19 +13,54 @@ export interface FamilyMemberInfo {
   memberId: string;
 }
 
+function isLocalhostUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url.trim());
+}
+
 /**
  * Returns the base URL of the running application for deep links in emails.
+ * Prioritizes non-local configured URLs, Vercel's official production URL,
+ * and live incoming request origin over ephemeral Vercel preview deployment URLs.
  */
-export function getAppBaseUrl(): string {
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/+$/, "");
+export function getAppBaseUrl(requestOrigin?: string): string {
+  const vercelPreviewHost = process.env.VERCEL_URL
+    ? process.env.VERCEL_URL.replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase()
+    : null;
+
+  const isPreviewUrl = (url: string) =>
+    Boolean(vercelPreviewHost && url.toLowerCase().includes(vercelPreviewHost) && url.toLowerCase() !== `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL?.toLowerCase()}`);
+
+  const prodUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`
+    : undefined;
+
+  const cleanRequestOrigin = requestOrigin?.trim().replace(/\/+$/, "");
+
+  const candidates = [
+    process.env.APP_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    cleanRequestOrigin && !isPreviewUrl(cleanRequestOrigin) ? cleanRequestOrigin : undefined,
+    prodUrl,
+    process.env.NEXTAUTH_URL,
+    cleanRequestOrigin,
+  ]
+    .map((u) => u?.trim().replace(/\/+$/, ""))
+    .filter((u): u is string => Boolean(u));
+
+  // Prefer the first non-localhost production/live URL
+  const liveUrl = candidates.find((u) => !isLocalhostUrl(u));
+  if (liveUrl) {
+    return liveUrl;
   }
-  if (process.env.NEXTAUTH_URL) {
-    return process.env.NEXTAUTH_URL.replace(/\/+$/, "");
+
+  if (candidates.length > 0) {
+    return candidates[0];
   }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL.replace(/\/+$/, "")}`;
+
+  if (vercelPreviewHost) {
+    return `https://${vercelPreviewHost}`;
   }
+
   return "http://localhost:3000";
 }
 
@@ -129,6 +164,7 @@ export async function sendFamilyRegistrationEmail({
   sanghName,
   membersList,
   phone,
+  baseUrlOverride,
 }: {
   to: string;
   headName: string;
@@ -137,8 +173,9 @@ export async function sendFamilyRegistrationEmail({
   sanghName: string;
   membersList?: { name: string; relationship: string; memberId: string }[];
   phone?: string;
+  baseUrlOverride?: string;
 }): Promise<SendEmailResult> {
-  const baseUrl = getAppBaseUrl();
+  const baseUrl = getAppBaseUrl(baseUrlOverride);
   const cleanPhone = phone ? phone.replace(/[^0-9]/g, "") : "";
   const memberFormLink =
     cleanPhone && cleanPhone.length >= 10
@@ -579,7 +616,7 @@ export async function sendDirectFamilyMessageEmail({
   senderName: string;
 }): Promise<SendEmailResult> {
   const baseUrl = getAppBaseUrl();
-  const directLink = `${baseUrl}/member-portal?familyId=${encodeURIComponent(familyId)}`;
+  const directLink = `${baseUrl}/member-form?familyId=${encodeURIComponent(familyId)}`;
 
   const html = `
     <!DOCTYPE html>
@@ -658,7 +695,7 @@ export async function sendFamilyIdCardsEmail({
   }>;
 }): Promise<SendEmailResult> {
   const baseUrl = getAppBaseUrl();
-  const directLink = `${baseUrl}/member-portal?familyId=${encodeURIComponent(familyId)}`;
+  const directLink = `${baseUrl}/member-form?familyId=${encodeURIComponent(familyId)}`;
   const subject = `जय जिनेन्द्र - आपके परिवार के डिजिटल पहचान पत्र (Digital Family ID Cards) [${familyId}]`;
 
   const memberCardsHtml = members
@@ -872,4 +909,94 @@ export async function sendCorrectionApprovedEmail({
     html,
     text: `जय जिनेन्द्र ${headName} जी,\n\nश्री ${sanghName} - आपके परिवार (${familyId}) का विवरण संशोधन अनुरोध (${submissionNumber}) व्यवस्थापक द्वारा स्वीकृत कर डेटाबेस में सुरक्षित अपडेट कर दिया गया है।\n\nजिन संस्कार सेतु`,
   });
+}
+
+/**
+ * 6. MEMBER FORM EMAIL OTP DISPATCH (Valid strictly for 60 seconds / 1 minute)
+ */
+export async function sendMemberOtpEmail({
+  to,
+  headName,
+  familyId,
+  sanghName,
+  otp,
+  validSeconds = 60,
+}: {
+  to: string;
+  headName: string;
+  familyId: string;
+  sanghName: string;
+  otp: string;
+  validSeconds?: number;
+}): Promise<SendEmailResult> {
+  const subject = `${otp} is your Jin Sanskar Setu Verification OTP (Valid for ${validSeconds} seconds)`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="hi">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Verification OTP - Jin Sanskar Setu</title>
+    </head>
+    <body style="font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a;">
+      <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 560px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+        <tr>
+          <td style="background: linear-gradient(135deg, #0d5c3a 0%, #198754 100%); padding: 26px 20px; text-align: center; color: #ffffff;">
+            <div style="font-size: 28px; margin-bottom: 6px;">🔐</div>
+            <h1 style="margin: 0; font-size: 21px; font-weight: 800; color: #ffffff;">जिन संस्कार सेतु (Jin Sanskar Setu)</h1>
+            <p style="margin: 4px 0 0 0; font-size: 13px; color: #dcfce7;">श्री ${sanghName} • One-Time Verification Password</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 28px 24px; text-align: center;">
+            <p style="font-size: 15px; margin: 0 0 10px 0; font-weight: 600; color: #166534;">
+              सादर जय जिनेन्द्र, ${headName} जी 🙏
+            </p>
+            <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 20px 0;">
+              आपके परिवार (Family ID: <strong>${familyId}</strong>) के सदस्य सेवा प्रपत्र को खोलने के लिए आपका सत्यापन OTP नीचे दिया गया है:
+            </p>
+
+            <div style="background-color: #f0fdf4; border: 2px dashed #16a34a; border-radius: 10px; padding: 20px; margin: 0 auto 20px auto; max-width: 300px;">
+              <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
+                Verification OTP Code
+              </div>
+              <div style="font-size: 36px; font-weight: 800; font-family: monospace; letter-spacing: 6px; color: #0d5c3a;">
+                ${otp}
+              </div>
+            </div>
+
+            <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; color: #991b1b; font-size: 13px; font-weight: 700;">
+              ⏱ यह OTP केवल 1 मिनट (${validSeconds} सेकंड) के लिए ही मान्य है।<br/>
+              <span style="font-weight: 500; font-size: 12px;">This OTP is strictly valid for 1 minute (${validSeconds} seconds) only.</span>
+            </div>
+
+            <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 0;">
+              कृपया यह OTP किसी के साथ साझा न करें। यदि आपने यह अनुरोध नहीं किया है, तो कृपया इस ईमेल को अनदेखा करें।
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 20px; text-align: center; font-size: 12px; color: #94a3b8;">
+            <p style="margin: 0;">श्री ${sanghName} • जिन संस्कार सेतु</p>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  const text = `
+जय जिनेन्द्र ${headName} जी 🙏
+
+श्री ${sanghName} (Family ID: ${familyId})
+आपका सत्यापन OTP: ${otp}
+
+महत्वपूर्ण: यह OTP केवल 1 मिनट (${validSeconds} सेकंड) के लिए मान्य है।
+This OTP is valid for 1 minute (${validSeconds} seconds) only. Do not share this code with anyone.
+
+जिन संस्कार सेतु
+  `.trim();
+
+  return sendEmail({ to, subject, html, text });
 }

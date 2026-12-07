@@ -10,6 +10,7 @@ import {
 } from "@/lib/qr/qr-helper";
 import AdminQrCodeClient from "@/components/AdminQrCodeClient";
 import React from "react";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,20 @@ export default async function AdminQrCodePage() {
     redirect("/unauthorized");
   }
 
-  const memberFormUrl = getPublicMemberFormUrl();
-  const memberAccessUrl = getPublicMemberAccessUrl();
+  let reqOrigin: string | undefined;
+  try {
+    const hdrs = headers();
+    const host = hdrs.get("x-forwarded-host") || hdrs.get("host");
+    if (host) {
+      const proto = hdrs.get("x-forwarded-proto") || (/localhost|127\.0\.0\.1/i.test(host) ? "http" : "https");
+      reqOrigin = `${proto}://${host}`;
+    }
+  } catch {
+    // ignore
+  }
+
+  const memberFormUrl = getPublicMemberFormUrl(reqOrigin);
+  const memberAccessUrl = getPublicMemberAccessUrl(reqOrigin);
 
   const [formQrDataUrl, formQrSvg, accessQrDataUrl, accessQrSvg] = await Promise.all([
     generateMemberFormQrCodeDataUrl(memberFormUrl),

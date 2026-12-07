@@ -4,7 +4,57 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/auth-helpers";
 import { normalizeMobile, getMemberCalculatedAge, maskMobile } from "@/lib/validation/family";
 import { logAuditEvent } from "@/lib/audit/logger";
+import {
+  requestMemberEmailOtp,
+  verifyMemberEmailOtp,
+  RequestEmailOtpResult,
+  VerifyEmailOtpResult,
+} from "@/lib/otp/otp-service";
+import { headers } from "next/headers";
 import crypto from "crypto";
+
+function getClientIp(): string | undefined {
+  try {
+    const hdrs = headers();
+    const fwd = hdrs.get("x-forwarded-for");
+    if (fwd) return fwd.split(",")[0].trim();
+    return hdrs.get("x-real-ip") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 0. EMAIL OTP VERIFICATION ACTIONS (1-Minute Unique OTP to Registered Email)
+// -----------------------------------------------------------------------------
+export async function requestMemberOtpAction(
+  rawMobile: string
+): Promise<RequestEmailOtpResult> {
+  try {
+    return await requestMemberEmailOtp(rawMobile, getClientIp());
+  } catch (err: any) {
+    console.error("[REQUEST_MEMBER_OTP_ERROR]:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to send verification OTP. Please try again.",
+    };
+  }
+}
+
+export async function verifyMemberOtpAction(
+  sessionToken: string,
+  otp: string
+): Promise<VerifyEmailOtpResult> {
+  try {
+    return await verifyMemberEmailOtp(sessionToken, otp);
+  } catch (err: any) {
+    console.error("[VERIFY_MEMBER_OTP_ERROR]:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to verify OTP. Please try again.",
+    };
+  }
+}
 
 // -----------------------------------------------------------------------------
 // 1. PUBLIC REQUEST ACCESS (Called from /member-access)
@@ -209,8 +259,9 @@ export async function getApprovedFamilyDataAction(grantToken: string) {
     return { success: false, error: "Invalid access token." };
   }
 
+  const trimmedToken = grantToken.trim();
   const accessGrant = await prisma.memberAccessRequest.findUnique({
-    where: { grantToken: grantToken.trim() },
+    where: { grantToken: trimmedToken },
     include: {
       family: {
         include: {
@@ -224,20 +275,51 @@ export async function getApprovedFamilyDataAction(grantToken: string) {
     },
   });
 
-  if (!accessGrant) {
-    return { success: false, error: "Access grant not found or invalid." };
+  let family: any = null;
+  let grantExpiresAt: Date | null = null;
+
+  if (accessGrant) {
+    if (accessGrant.status !== "APPROVED") {
+      return { success: false, error: "Access request is not approved." };
+    }
+    if (accessGrant.grantExpiresAt && accessGrant.grantExpiresAt < new Date()) {
+      return { success: false, error: "Access session has expired. Please verify again." };
+    }
+    family = accessGrant.family;
+    grantExpiresAt = accessGrant.grantExpiresAt;
+  } else {
+    // Check verified Email OTP session token (valid for 2 hours after OTP verification)
+    const otpSession = await prisma.otpVerification.findUnique({
+      where: { sessionToken: trimmedToken },
+    });
+
+    if (!otpSession || !otpSession.verified || !otpSession.familyId) {
+      return { success: false, error: "Session not found or expired. Please verify via OTP again." };
+    }
+
+    const sessionMaxAgeMs = 2 * 60 * 60 * 1000;
+    if (Date.now() - new Date(otpSession.updatedAt).getTime() > sessionMaxAgeMs) {
+      return { success: false, error: "Verification session has expired. Please request a fresh OTP." };
+    }
+
+    family = await prisma.family.findUnique({
+      where: { id: otpSession.familyId },
+      include: {
+        sangh: true,
+        members: {
+          where: { status: "ACTIVE" },
+          orderBy: [{ relationship: "asc" }, { createdAt: "asc" }],
+        },
+      },
+    });
+
+    if (!family || family.status !== "ACTIVE") {
+      return { success: false, error: "Associated family record is inactive." };
+    }
+    grantExpiresAt = new Date(new Date(otpSession.updatedAt).getTime() + sessionMaxAgeMs);
   }
 
-  if (accessGrant.status !== "APPROVED") {
-    return { success: false, error: "Access request is not approved." };
-  }
-
-  if (accessGrant.grantExpiresAt && accessGrant.grantExpiresAt < new Date()) {
-    return { success: false, error: "Access session has expired. Please request access again." };
-  }
-
-  const family = accessGrant.family;
-  const members = family.members.map((m) => ({
+  const members = family.members.map((m: any) => ({
     id: m.id,
     memberId: m.memberId,
     name: m.name,
@@ -266,7 +348,7 @@ export async function getApprovedFamilyDataAction(grantToken: string) {
         prefix: family.sangh.prefix,
       },
       members,
-      grantExpiresAt: accessGrant.grantExpiresAt,
+      grantExpiresAt,
     },
   };
 }
@@ -486,8 +568,9 @@ export async function saveFamilyMemberInterestsAction(
     return { success: false, message: "Invalid access token.", error: "INVALID_TOKEN" };
   }
 
+  const trimmedToken = grantToken.trim();
   const accessGrant = await prisma.memberAccessRequest.findUnique({
-    where: { grantToken: grantToken.trim() },
+    where: { grantToken: trimmedToken },
     include: {
       family: {
         include: {
@@ -497,16 +580,45 @@ export async function saveFamilyMemberInterestsAction(
     },
   });
 
-  if (!accessGrant || accessGrant.status !== "APPROVED") {
-    return { success: false, message: "Unauthorized or session expired. Please request validation again.", error: "UNAUTHORIZED" };
+  let family: any = null;
+  let actorMobile = "";
+
+  if (accessGrant) {
+    if (accessGrant.status !== "APPROVED") {
+      return { success: false, message: "Unauthorized or session expired. Please verify again.", error: "UNAUTHORIZED" };
+    }
+    if (accessGrant.grantExpiresAt && accessGrant.grantExpiresAt < new Date()) {
+      return { success: false, message: "Access session has expired.", error: "SESSION_EXPIRED" };
+    }
+    family = accessGrant.family;
+    actorMobile = accessGrant.mobile;
+  } else {
+    const otpSession = await prisma.otpVerification.findUnique({
+      where: { sessionToken: trimmedToken },
+    });
+
+    if (!otpSession || !otpSession.verified || !otpSession.familyId) {
+      return { success: false, message: "Unauthorized or session expired. Please verify via OTP again.", error: "UNAUTHORIZED" };
+    }
+
+    const sessionMaxAgeMs = 2 * 60 * 60 * 1000;
+    if (Date.now() - new Date(otpSession.updatedAt).getTime() > sessionMaxAgeMs) {
+      return { success: false, message: "Verification session has expired. Please verify via OTP again.", error: "SESSION_EXPIRED" };
+    }
+
+    family = await prisma.family.findUnique({
+      where: { id: otpSession.familyId },
+      include: {
+        members: { where: { status: "ACTIVE" } },
+      },
+    });
+    if (!family || family.status !== "ACTIVE") {
+      return { success: false, message: "Family record is inactive.", error: "INACTIVE" };
+    }
+    actorMobile = otpSession.mobile;
   }
 
-  if (accessGrant.grantExpiresAt && accessGrant.grantExpiresAt < new Date()) {
-    return { success: false, message: "Access session has expired.", error: "SESSION_EXPIRED" };
-  }
-
-  const family = accessGrant.family;
-  const validMemberIds = new Set(family.members.map((m) => m.id));
+  const validMemberIds = new Set(family.members.map((m: any) => m.id));
 
   try {
     for (const item of memberInterests) {
@@ -524,7 +636,7 @@ export async function saveFamilyMemberInterestsAction(
       action: "MEMBER_INTERESTS_UPDATED",
       entityType: "Family",
       entityId: family.id,
-      performedBy: `MEMBER_SELF_SERVICE:${maskMobile(accessGrant.mobile)}`,
+      performedBy: `MEMBER_SELF_SERVICE:${maskMobile(actorMobile)}`,
       metadata: {
         familyId: family.familyId,
         memberCount: memberInterests.length,

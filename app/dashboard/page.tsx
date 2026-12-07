@@ -10,6 +10,7 @@ import VolunteerQrCard from "@/components/VolunteerQrCard";
 import { getPublicMemberFormUrl, generateMemberFormQrCodeDataUrl } from "@/lib/qr/qr-helper";
 import { maskMobile } from "@/lib/validation/family";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -145,7 +146,18 @@ export default async function DashboardPage() {
   ]);
 
   // Generate public member form QR code for volunteer desk
-  const memberFormUrl = getPublicMemberFormUrl();
+  let reqOrigin: string | undefined;
+  try {
+    const hdrs = headers();
+    const host = hdrs.get("x-forwarded-host") || hdrs.get("host");
+    if (host) {
+      const proto = hdrs.get("x-forwarded-proto") || (/localhost|127\.0\.0\.1/i.test(host) ? "http" : "https");
+      reqOrigin = `${proto}://${host}`;
+    }
+  } catch {
+    // ignore outside request context
+  }
+  const memberFormUrl = getPublicMemberFormUrl(reqOrigin);
   const memberFormQrDataUrl = await generateMemberFormQrCodeDataUrl(memberFormUrl);
 
   // Transform raw pending requests for client component
